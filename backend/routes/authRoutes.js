@@ -1,12 +1,13 @@
 const express = require("express");
+const { registerCustomer } = require("../controllers/authController.js");
 
 const router = express.Router();
 
-router.post("/register/customer", (req,res) => {
+// Customer Registration
+router.post("/register/customer", registerCustomer);
 
-});
-
-router.post("/register/professional", (req,res) => {
+// Professional Registration
+router.post("/register/professional", (req, res) => {
 
 });
 
