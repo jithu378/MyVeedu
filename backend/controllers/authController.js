@@ -170,7 +170,28 @@ let refreshToken = jwt.sign(
     }
 );
 
+// Store Refresh Token in HTTP-only Cookie
+res.cookie("refreshToken", refreshToken, {
+    httpOnly: true,
+    secure: false,
+    sameSite: "lax",
+    maxAge: rememberMe
+        ? 30 * 24 * 60 * 60 * 1000
+        : 7 * 24 * 60 * 60 * 1000
+});
+
+// Send successful login response
+return sendSuccess(res, 200, "Login successful", {
+    customerId: customer._id,
+    fullName: customer.fullName,
+    email: customer.email,
+    phone: customer.phone,
+    accessToken
+});
+
 };
+
+
 
 
 module.exports = {
