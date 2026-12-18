@@ -112,90 +112,136 @@ const loginCustomer = async (req, res, next) => {
         normalizedLoginId = normalizedLoginId.replace(/\s/g, "");
     }
 
-let customer;
+    let customer;
 
-if (normalizedLoginId.includes("@")) {
-    normalizedLoginId = normalizedLoginId.toLowerCase();
+    if (normalizedLoginId.includes("@")) {
+        normalizedLoginId = normalizedLoginId.toLowerCase();
 
-    customer = await Customer.findOne({
-        email: normalizedLoginId
-    });
-} else {
-    customer = await Customer.findOne({
-        phone: normalizedLoginId
-    });
-}
-if (!customer) {
-    let error = new Error("Invalid email/phone or password");
-    error.statusCode = 401;
-    throw error;
-}
-
-let isPasswordMatch = await bcrypt.compare(password, customer.password);
-
-if (!isPasswordMatch) {
-    let error = new Error("Invalid email/phone or password");
-    error.statusCode = 401;
-    throw error;
-}
-
-if (!customer.isActive) {
-    let error = new Error("Your account is currently inactive. Please contact support.");
-    error.statusCode = 403;
-    throw error;
-}
-
-let accessToken = jwt.sign(
-    {
-        userId: customer._id,
-        role: "customer",
-        tokenType: "access"
-    },
-    process.env.ACCESS_TOKEN,
-    {
-        expiresIn: "15m"
+        customer = await Customer.findOne({
+            email: normalizedLoginId
+        });
+    } else {
+        customer = await Customer.findOne({
+            phone: normalizedLoginId
+        });
     }
-);
 
-// Generate Refresh Token
-let refreshToken = jwt.sign(
-    {
-        userId: customer._id,
-        role: "customer",
-        tokenType: "refresh"
-    },
-    process.env.REFRESH_TOKEN,
-    {
-        expiresIn: rememberMe ? "30d" : "7d"
+    if (!customer) {
+        let error = new Error("Invalid email/phone or password");
+        error.statusCode = 401;
+        throw error;
     }
-);
 
-// Store Refresh Token in HTTP-only Cookie
-res.cookie("refreshToken", refreshToken, {
-    httpOnly: true,
-    secure: false,
-    sameSite: "lax",
-    maxAge: rememberMe
-        ? 30 * 24 * 60 * 60 * 1000
-        : 7 * 24 * 60 * 60 * 1000
-});
+    let isPasswordMatch = await bcrypt.compare(password, customer.password);
 
-// Send successful login response
-return sendSuccess(res, 200, "Login successful", {
-    customerId: customer._id,
-    fullName: customer.fullName,
-    email: customer.email,
-    phone: customer.phone,
-    accessToken
-});
+    if (!isPasswordMatch) {
+        let error = new Error("Invalid email/phone or password");
+        error.statusCode = 401;
+        throw error;
+    }
+
+    if (!customer.isActive) {
+        let error = new Error("Your account is currently inactive. Please contact support.");
+        error.statusCode = 403;
+        throw error;
+    }
+
+    let accessToken = jwt.sign(
+        {
+            userId: customer._id,
+            role: "customer",
+            tokenType: "access"
+        },
+        process.env.ACCESS_TOKEN,
+        {
+            expiresIn: "15m"
+        }
+    );
+
+    // Generate Refresh Token
+    let refreshToken = jwt.sign(
+        {
+            userId: customer._id,
+            role: "customer",
+            tokenType: "refresh"
+        },
+        process.env.REFRESH_TOKEN,
+        {
+            expiresIn: rememberMe ? "30d" : "7d"
+        }
+    );
+
+    // Store Refresh Token in HTTP-only Cookie
+    res.cookie("refreshToken", refreshToken, {
+        httpOnly: true,
+        secure: false,
+        sameSite: "lax",
+        maxAge: rememberMe
+            ? 30 * 24 * 60 * 60 * 1000
+            : 7 * 24 * 60 * 60 * 1000
+    });
+
+    // Send successful login response
+    return sendSuccess(res, 200, "Login successful", {
+        customerId: customer._id,
+        fullName: customer.fullName,
+        email: customer.email,
+        phone: customer.phone,
+        accessToken
+    });
 
 };
 
+const refreshAccessToken = (req, res, next) => {
 
+    // Retrieve refresh token from browser cookie
+    const refreshToken = req.cookies.refreshToken;
 
+    if (!refreshToken) {
+        let error = new Error("Refresh token is missing");
+        error.statusCode = 401;
+        throw error;
+    }
+
+    let decoded;
+
+    try {
+        decoded = jwt.verify(
+            refreshToken,
+            process.env.REFRESH_TOKEN
+        );
+    } catch (error) {
+        let tokenError = new Error("Refresh token is invalid or expired");
+        tokenError.statusCode = 401;
+        throw tokenError;
+    }
+
+    if (decoded.tokenType !== "refresh") {
+        let error = new Error("Invalid refresh token");
+        error.statusCode = 401;
+        throw error;
+    }
+
+    const newAccessToken = jwt.sign(
+        {
+            userId: decoded.userId,
+            role: decoded.role,
+            tokenType: "access"
+        },
+        process.env.ACCESS_TOKEN,
+        {
+            expiresIn: "15m"
+        }
+    );
+
+    return sendSuccess(res, 200, "Token refreshed successfully", {
+        accessToken: newAccessToken
+    });
+
+};
 
 module.exports = {
     registerCustomer,
     loginCustomer,
-    
+    refreshAccessToken
 };
