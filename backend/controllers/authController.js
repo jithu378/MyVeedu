@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const Customer = require("../models/Customer.js");
 const { sendSuccess, sendError } = require("../utils/response.js");
+const jwt = require("jsonwebtoken");
 
 const registerCustomer = async (req, res, next) => {
 
@@ -13,7 +14,7 @@ const registerCustomer = async (req, res, next) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const normalizedPhone = phone.trim();
+    const normalizedPhone = phone.replace(/\s/g, "");
 
     if (password !== confirmPassword) {
         const error = new Error("Passwords do not match");
@@ -93,6 +94,87 @@ const registerCustomer = async (req, res, next) => {
     }
 };
 
+const loginCustomer = async (req, res, next) => {
+
+    const { loginId, password, rememberMe } = req.body;
+
+    // Validate login inputs
+    if (typeof loginId !== "string" || !loginId.trim() || !password) {
+        let error = new Error("Email/Phone and password are required");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    // Normalize login ID
+    let normalizedLoginId = loginId.trim();
+
+    if (!normalizedLoginId.includes("@")) {
+        normalizedLoginId = normalizedLoginId.replace(/\s/g, "");
+    }
+
+let customer;
+
+if (normalizedLoginId.includes("@")) {
+    normalizedLoginId = normalizedLoginId.toLowerCase();
+
+    customer = await Customer.findOne({
+        email: normalizedLoginId
+    });
+} else {
+    customer = await Customer.findOne({
+        phone: normalizedLoginId
+    });
+}
+if (!customer) {
+    let error = new Error("Invalid email/phone or password");
+    error.statusCode = 401;
+    throw error;
+}
+
+let isPasswordMatch = await bcrypt.compare(password, customer.password);
+
+if (!isPasswordMatch) {
+    let error = new Error("Invalid email/phone or password");
+    error.statusCode = 401;
+    throw error;
+}
+
+if (!customer.isActive) {
+    let error = new Error("Your account is currently inactive. Please contact support.");
+    error.statusCode = 403;
+    throw error;
+}
+
+let accessToken = jwt.sign(
+    {
+        userId: customer._id,
+        role: "customer",
+        tokenType: "access"
+    },
+    process.env.ACCESS_TOKEN,
+    {
+        expiresIn: "15m"
+    }
+);
+
+// Generate Refresh Token
+let refreshToken = jwt.sign(
+    {
+        userId: customer._id,
+        role: "customer",
+        tokenType: "refresh"
+    },
+    process.env.REFRESH_TOKEN,
+    {
+        expiresIn: rememberMe ? "30d" : "7d"
+    }
+);
+
+};
+
+
 module.exports = {
-    registerCustomer
+    registerCustomer,
+    loginCustomer,
+    
 };
