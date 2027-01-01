@@ -247,9 +247,17 @@ const logout = (req,res) => {
 return sendSuccess(res, 200, "Logout successful");
 }
 
+const verifyAuth = (req, res) => {
+    return sendSuccess(res, 200, "Authentication successful", {
+        userId : req.user.userId,
+        role : req.user.role
+    });
+};
+
 module.exports = {
     customerRegister,
     customerLogin,
     refreshAccessToken,
-    logout
+    logout,
+    verifyAuth
 };
