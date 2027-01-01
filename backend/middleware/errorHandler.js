@@ -1,4 +1,6 @@
 const errorHandler = (err,req,res,next)=>{
+    console.log("Received error:", err);
+console.log("Received status code:", err.statusCode);
 
     // Get the status code from the error object.
     // If no status code is provided, use 500 (Internal Server Error).
@@ -51,6 +53,17 @@ const errorHandler = (err,req,res,next)=>{
                 message:err.message,
                 errorStack:err.stack
             })
+            break;
+        }
+
+        // 409 - Conflict
+        case 409: {
+            res.status(409);
+            res.json({
+                type: "Conflict",
+                message: err.message,
+                errorStack: err.stack
+            });
             break;
         }
 
